@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Luva Gamificada — Reabilitação Pós-AVC</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#061206; overflow:hidden; font-family:Calibri,Arial,sans-serif; color:#e8f5e9; user-select:none; }
+canvas { position:absolute; top:0; left:0; display:block; }
+.screen { display:none; position:absolute; top:0; left:0; width:100%; height:100%;
+  flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; z-index:20; background:rgba(4,14,4,.93); }
+.screen.on { display:flex; }
+h1 { font:bold 3rem 'Cambria',Georgia,serif; color:#66bb6a; text-shadow:0 0 28px rgba(102,187,106,.45); }
+.sub { color:#81c784; font-size:1rem; text-align:center; max-width:380px; line-height:1.6; }
+.btn { padding:13px 34px; border:none; border-radius:8px; font:15px Calibri; cursor:pointer; transition:.15s; }
+.btn-p { background:#2e7d32; color:#fff; }
+.btn-p:hover:not(:disabled) { background:#1b5e20; transform:translateY(-1px); }
+.btn-p:disabled { background:#1a3c1a; color:#4a7a4a; cursor:not-allowed; }
+.btn-s  { background:none; border:2px solid #4caf50; color:#4caf50; }
+.btn-s:hover  { background:rgba(76,175,80,.1); }
+.btn-csv{ background:none; border:2px solid #42a5f5; color:#42a5f5; padding:11px 28px; font-size:14px; }
+.btn-csv:hover{ background:rgba(66,165,245,.1); }
+.note { color:#3a5e3a; font-size:12px; }
+
+/* ── Error / status panel ── */
+#connPanel {
+  display:none; flex-direction:column; gap:8px;
+  background:rgba(35,8,8,.85); border:1px solid rgba(239,83,80,.45);
+  border-radius:12px; padding:16px 20px; max-width:420px; width:90%;
+}
+#connPanel.warn {
+  background:rgba(30,28,5,.85); border-color:rgba(255,193,7,.45);
+}
+#connPanel.ok {
+  background:rgba(5,25,5,.85); border-color:rgba(76,175,80,.45);
+}
+#connTitle { font-weight:bold; font-size:14px; color:#ef5350; }
+#connPanel.warn #connTitle { color:#ffc107; }
+#connPanel.ok  #connTitle { color:#66bb6a; }
+#connMsg { font-size:13px; color:#ffcdd2; }
+#connPanel.warn #connMsg { color:#fff9c4; }
+#connPanel.ok  #connMsg { color:#c8e6c9; }
+#connFix {
+  font-size:12px; color:#81c784; white-space:pre-wrap;
+  font-family:Calibri,sans-serif; line-height:1.7; margin:0;
+}
+
+/* ── Serial monitor (debug) ── */
+#serialMon {
+  display:none; position:fixed; bottom:60px; right:16px;
+  width:340px; background:rgba(0,0,0,.88); border:1px solid rgba(66,175,80,.3);
+  border-radius:8px; z-index:30; font-family:'Courier New',monospace; font-size:11px;
+}
+#serialMon .mon-hdr {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:5px 10px; background:rgba(46,125,50,.3); border-radius:8px 8px 0 0;
+  color:#81c784; font-size:10px; letter-spacing:1px;
+}
+#serialLog {
+  height:110px; overflow-y:auto; padding:6px 10px;
+  display:flex; flex-direction:column; gap:2px;
+}
+.sl-line { color:#a5d6a7; }
+.sl-err  { color:#ef9a9a; }
+.sl-ok   { color:#66bb6a; }
+
+/* ── End screen ── */
+.stats { display:grid; grid-template-columns:1fr 1fr; gap:14px; width:320px; }
+.sc { background:rgba(46,125,50,.15); border:1px solid rgba(76,175,80,.3); border-radius:12px; padding:18px; text-align:center; }
+.sn { font:bold 2.5rem 'Cambria',serif; color:#66bb6a; line-height:1; }
+.sl2{ font-size:10px; color:#81c784; margin-top:5px; text-transform:uppercase; letter-spacing:1px; }
+
+/* CSV preview */
+.csv-prev { width:560px; max-height:130px; overflow-y:auto;
+  border:1px solid rgba(66,165,245,.3); border-radius:8px; background:rgba(0,30,60,.4); }
+.csv-prev table { width:100%; border-collapse:collapse; font-size:10px; font-family:'Courier New',monospace; }
+.csv-prev th { background:rgba(66,165,245,.2); color:#90caf9; padding:4px 7px;
+  text-align:right; position:sticky; top:0; font-size:9px; letter-spacing:.5px; }
+.csv-prev td { color:#c8e6c9; padding:3px 7px; text-align:right; border-top:1px solid rgba(255,255,255,.04); }
+.ev-hit  { color:#66bb6a!important; font-weight:bold; }
+.ev-miss { color:#ef5350!important; font-weight:bold; }
+
+/* HUD */
+#hud { display:none; position:fixed; top:0; left:0; width:100%; height:100%; z-index:10; pointer-events:none; }
+#hud.on { display:block; }
+#ht,#hb { position:absolute; left:0; width:100%; display:flex; align-items:center;
+  gap:11px; padding:7px 15px; background:rgba(4,14,4,.78); backdrop-filter:blur(6px); }
+#ht { top:0; } #hb { bottom:0; }
+.hs { display:flex; flex-direction:column; align-items:center; min-width:58px; }
+.hl { font-size:9px; color:#81c784; text-transform:uppercase; letter-spacing:1px; }
+.hv { font:bold 20px 'Cambria',serif; color:#fff; }
+.sep { width:1px; height:34px; background:rgba(76,175,80,.18); }
+.sp  { flex:1; }
+.sg  { display:flex; flex-direction:column; gap:4px; min-width:118px; }
+.sh  { font-size:9px; color:#81c784; text-transform:uppercase; letter-spacing:1px; }
+.sr  { display:flex; gap:5px; align-items:center; }
+.sn2 { font-size:9px; color:#999; width:24px; }
+.bw  { flex:1; height:6px; background:rgba(255,255,255,.08); border-radius:3px; overflow:hidden; }
+.b   { height:100%; border-radius:3px; transition:width 50ms linear; width:0%; }
+.bb  { background:#42a5f5; } .bg { background:#66bb6a; }
+.cw  { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:68px; }
+.cb  { width:58px; height:9px; background:rgba(255,255,255,.08); border-radius:5px; overflow:hidden; }
+.cv  { font:bold 17px 'Cambria',serif; color:#ffb74d; }
+.badge { font-size:9px; font-weight:bold; letter-spacing:1px; padding:3px 10px; border-radius:20px; text-transform:uppercase; }
+.ba { background:rgba(27,94,32,.85); color:#a5d6a7; border:1px solid #2e7d32; }
+.bd { background:rgba(74,48,0,.85); color:#ffcc80;  border:1px solid #f57c00; }
+.hint { font-size:11px; color:#3a5e3a; }
+.rec { width:8px; height:8px; border-radius:50%; background:#ef5350;
+  box-shadow:0 0 6px #ef5350; animation:blink 1s infinite; display:inline-block; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- START -->
+<div class="screen on" id="sStart">
+  <h1>🤚 Luva Gamificada</h1>
+  <p class="sub">Segure e feche os dedos com a mão afetada para elevar a bola e avançar.<br>
+  Passe pelo centro dos aros para marcar pontos!</p>
+
+  <button class="btn btn-p" id="bArduino">🔌 Conectar Arduino</button>
+  <button class="btn btn-s" id="bDemo">🖱 Modo Demo (mouse)</button>
+  <p class="note">Modo Arduino requer Google Chrome ou Microsoft Edge</p>
+
+  <!-- Error / status panel (hidden until needed) -->
+  <div id="connPanel">
+    <div id="connTitle"></div>
+    <div id="connMsg"></div>
+    <pre id="connFix"></pre>
+  </div>
+</div>
+
+<!-- END -->
+<div class="screen" id="sEnd">
+  <h1>Sessão Concluída!</h1>
+  <div class="stats">
+    <div class="sc"><div class="sn" id="eScore">0</div><div class="sl2">Pontuação</div></div>
+    <div class="sc"><div class="sn" id="eAcc">0%</div><div class="sl2">Acurácia</div></div>
+    <div class="sc"><div class="sn" id="eRings">0</div><div class="sl2">Aros Acertados</div></div>
+    <div class="sc"><div class="sn" id="eCombo">0</div><div class="sl2">Melhor Combo</div></div>
+  </div>
+  <div class="csv-prev" id="csvPreview"></div>
+  <div style="display:flex;gap:10px;margin-top:4px">
+    <button class="btn btn-csv" id="bCSV">⬇ Baixar Relatório CSV</button>
+    <button class="btn btn-s"   id="bReplay">Jogar Novamente</button>
+  </div>
+  <p class="note" id="csvNote"></p>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+<div id="ht">
+  <div class="hs"><div class="hl">Pontos</div><div class="hv" id="hSc">0</div></div>
+  <div class="sep"></div>
+  <div class="hs"><div class="hl">Aros</div><div class="hv" id="hRi">0/0</div></div>
+  <div class="sep"></div>
+  <div class="hs"><div class="hl">Acurácia</div><div class="hv" id="hAc">--%</div></div>
+  <div class="sep"></div>
+  <div class="hs"><div class="hl">Tempo</div><div class="hv" id="hTi">1:30</div></div>
+  <div class="sp"></div>
+  <span class="rec" title="Gravando dados"></span>
+  <div class="sg">
+    <div class="sh">Mão Saudável</div>
+    <div class="sr"><span class="sn2">FSR</span><div class="bw"><div class="b bb" id="bFs"></div></div></div>
+    <div class="sr"><span class="sn2">Flex</span><div class="bw"><div class="b bb" id="bXs"></div></div></div>
+  </div>
+  <div class="cw">
+    <div class="sh">Combinado</div>
+    <div class="cb"><div class="b" id="bCo" style="background:#ffb74d;height:100%"></div></div>
+    <div class="cv" id="pCo">0%</div>
+  </div>
+  <div class="sg">
+    <div class="sh">Mão Afetada</div>
+    <div class="sr"><span class="sn2">FSR</span><div class="bw"><div class="b bg" id="bFa"></div></div></div>
+    <div class="sr"><span class="sn2">Flex</span><div class="bw"><div class="b bg" id="bXa"></div></div></div>
+  </div>
+</div>
+<div id="hb">
+  <div class="badge bd" id="mBadge">Demo</div>
+  <span class="hint">Segure + feche os dedos → bola sobe e avança · Solte → bola desce e para</span>
+</div>
+</div>
+
+<!-- Serial Monitor (debug overlay) -->
+<div id="serialMon">
+  <div class="mon-hdr">
+    <span>📡 SERIAL MONITOR</span>
+    <button onclick="g('serialMon').style.display='none'"
+      style="background:none;border:none;color:#81c784;cursor:pointer;font-size:13px">✕</button>
+  </div>
+  <div id="serialLog"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  LUVA GAMIFICADA — Jogo + Logger CSV + Diagnóstico Serial
+// ═══════════════════════════════════════════════════════
+
+const CV = document.getElementById('c');
+const CX = CV.getContext('2d');
+let W, H;
+const resize = () => { W = CV.width = innerWidth; H = CV.height = innerHeight; };
+resize(); addEventListener('resize', resize);
+
+// ── Constants ─────────────────────────────────────────
+const SESS     = 90;
+const BSPD     = 3.8;
+const THRESH   = 8;
+const LERP     = 0.12;
+const RING_GAP = 340;
+const BR       = 18;
+const CAM_LEAD = 0.22;
+const LOG_RATE = 6;      // log every N frames ≈ 100ms
+
+// ── Game state ────────────────────────────────────────
+let game = 'start', mode = 'demo';
+let s    = { fS:0, xS:0, fA:0, xA:0 };
+let comb = 0;
+let bWX=0, bY=0, bTY=0, camX=0;
+let rings=[], parts=[], floats=[], trail=[];
+let nextRX=450, t0=0, tLeft=SESS;
+let sc=0, rTot=0, rHit=0, combo=0, bestC=0;
+
+// ── CSV logger ────────────────────────────────────────
+let sessionLog=[], logFrame=0, pendingEvt='', sessionDate=null;
+
+// ── Geometry ──────────────────────────────────────────
+const TOP  = () => 90 + BR;
+const BOT  = () => H - 56 - BR;
+const tgtY = v => BOT() - (v/100) * (BOT()-TOP());
+const g    = id => document.getElementById(id);
+
+// ═══════════════════════════════════════════════════════
+//  WEB SERIAL — diagnóstico detalhado por código de erro
+// ═══════════════════════════════════════════════════════
+let activePort    = null;
+let lastRxTime    = 0;
+let watchdog      = null;
+let monitorActive = false;
+
+const CONN_MSGS = {
+  no_api: {
+    cls:'', title:'❌ Navegador não suportado',
+    msg:'A Web Serial API não está disponível neste navegador.',
+    fix:'→ Use Google Chrome versão 89 ou superior\n→ Ou Microsoft Edge versão 89 ou superior\n→ Firefox e Safari não suportam Web Serial'
+  },
+  port_busy: {
+    cls:'', title:'🔒 Porta serial em uso por outro programa',
+    msg:'O Arduino está conectado, mas a porta COM está bloqueada.',
+    fix:'→ FECHE o Serial Monitor do Arduino IDE\n   (Ferramentas → Serial Monitor  ou  Ctrl+Shift+M)\n→ FECHE o Plotter Serial se estiver aberto\n→ FECHE qualquer terminal serial (PuTTY, RealTerm, etc.)\n→ Depois clique em "Conectar Arduino" novamente'
+  },
+  no_ports: {
+    cls:'', title:'🔍 Nenhuma porta COM encontrada',
+    msg:'O Chrome não detectou nenhum dispositivo serial.',
+    fix:'→ Confirme que o cabo USB está bem encaixado nos dois lados\n→ Tente outra porta USB do computador\n→ Instale o driver CH340 (cabo azul) ou FTDI (cabo original)\n→ Windows: verifique Gerenciador de Dispositivos → Portas (COM e LPT)'
+  },
+  open_fail: {
+    cls:'', title:'⚠️ Falha ao abrir a porta serial',
+    msg:'A porta foi selecionada mas não pôde ser aberta.',
+    fix:'→ Desconecte o USB, aguarde 3 segundos e reconecte\n→ Feche o Arduino IDE completamente e tente novamente\n→ Em Windows, abra o Gerenciador de Tarefas e encerre\n   qualquer processo "arduino-builder" ou "java"'
+  },
+  no_data: {
+    cls:'warn', title:'⏱ Conectado, mas sem dados',
+    msg:'Arduino detectado, porém nenhum dado foi recebido em 5 segundos.',
+    fix:'→ Confirme que o firmware correto está gravado:\n   abra luva_arduino.ino no Arduino IDE e clique "Carregar"\n→ Verifique se CALIBRATION_MODE está definido como 0\n→ Abra o Serial Monitor (9600 baud) para testar\n   — se houver dados lá, feche e clique "Conectar Arduino"'
+  },
+  lost: {
+    cls:'', title:'🔌 Conexão perdida durante a sessão',
+    msg:'A comunicação com o Arduino foi interrompida.',
+    fix:'→ Verifique se o cabo USB foi desconectado\n→ Reconecte o Arduino e clique "Conectar Arduino"'
+  }
+};
+
+function showConnPanel(code, extraDetail) {
+  const def = CONN_MSGS[code];
+  if (!def) return;
+  const p = g('connPanel');
+  p.className = def.cls || '';
+  g('connTitle').textContent = def.title;
+  g('connMsg').textContent   = def.msg + (extraDetail ? `  [${extraDetail}]` : '');
+  g('connFix').textContent   = def.fix;
+  p.style.display = 'flex';
+}
+
+function hideConnPanel() { g('connPanel').style.display = 'none'; }
+
+// Serial monitor log (debug panel)
+function serialLog(line, cls='sl-line') {
+  if (!monitorActive) return;
+  const log = g('serialLog');
+  const el  = document.createElement('div');
+  el.className = cls;
+  el.textContent = line;
+  log.appendChild(el);
+  if (log.children.length > 40) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ── Main connect function ─────────────────────────────
+async function connectSerial() {
+
+  // 1. API check
+  if (!navigator.serial) return { ok:false, code:'no_api' };
+
+  // 2. Show port picker — catch cancel separately
+  let port;
+  try {
+    port = await navigator.serial.requestPort();
+  } catch (e) {
+    // DOMException when user clicks Cancel or no ports exist
+    const isNoPort = e.message && e.message.toLowerCase().includes('no port');
+    return { ok:false, code: isNoPort ? 'no_ports' : 'cancelled' };
+  }
+
+  // 3. Open port — most common failure point
+  try {
+    await port.open({ baudRate: 9600 });
+  } catch (e) {
+    // "Failed to open serial port" or "The port is already open"
+    return { ok:false, code:'port_busy', detail: e.message };
+  }
+
+  // 4. Start reading stream
+  activePort = port;
+  try {
+    const dec = new TextDecoderStream();
+    // pipeTo is NOT awaited — it runs continuously until disconnect
+    port.readable.pipeTo(dec.writable).catch(e => {
+      serialLog('Stream perdido: ' + e.message, 'sl-err');
+      if (game === 'game') showConnPanel('lost', '');
+    });
+
+    const rdr = dec.readable.getReader();
+    let   buf = '';
+
+    (async () => {
+      try {
+        while (true) {
+          const { value, done } = await rdr.read();
+          if (done) break;
+          lastRxTime = Date.now();
+          buf += value;
+          const lines = buf.split('\n'); buf = lines.pop();
+          lines.forEach(l => { serialLog(l.trim()); parseLine(l); });
+        }
+      } catch (e) {
+        serialLog('Leitura encerrada: ' + e.message, 'sl-err');
+        if (game === 'game') showConnPanel('lost', '');
+      }
+    })();
+
+    // Watchdog: warn if no bytes arrive within 5 s
+    lastRxTime = Date.now();
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (mode === 'arduino' && Date.now() - lastRxTime > 4900) {
+        showConnPanel('no_data', '');
+        serialLog('⚠ Watchdog: sem dados após 5s', 'sl-err');
+      }
+    }, 5200);
+
+    serialLog('✔ Porta aberta a 9600 baud', 'sl-ok');
+    return { ok: true };
+
+  } catch (e) {
+    return { ok:false, code:'open_fail', detail: e.message };
+  }
+}
+
+function parseLine(l) {
+  l = l.trim();
+  if (!l || l === 'LUVA_GAMIFICADA_READY') { serialLog(l, 'sl-ok'); return; }
+  const p = l.split(',').map(Number);
+  if (p.length === 4 && p.every(v => !isNaN(v) && v >= 0)) {
+    s.fS=p[0]; s.xS=p[1]; s.fA=p[2]; s.xA=p[3];
+    comb = (s.fA + s.xA) / 2;
+    updateBars();
+    clearTimeout(watchdog); // valid data received — cancel watchdog
+  }
+}
+
+// ── Demo mode (mouse) ─────────────────────────────────
+CV.addEventListener('mousemove', e => {
+  if (mode !== 'demo') return;
+  comb = Math.max(0, (1 - e.clientY/H) * 100);
+  s.fS = s.xS = s.fA = s.xA = Math.round(comb);
+  updateBars();
+});
+
+// ── HUD ───────────────────────────────────────────────
+function updateBars() {
+  g('bFs').style.width = s.fS+'%'; g('bXs').style.width = s.xS+'%';
+  g('bFa').style.width = s.fA+'%'; g('bXa').style.width = s.xA+'%';
+  const c = Math.round(comb);
+  g('bCo').style.width = c+'%'; g('pCo').textContent = c+'%';
+}
+function updateHUD() {
+  g('hSc').textContent = sc;
+  g('hRi').textContent = rHit+'/'+rTot;
+  g('hAc').textContent = rTot>0 ? Math.round(rHit/rTot*100)+'%' : '--%';
+  const m=Math.floor(tLeft/60), s2=Math.floor(tLeft%60);
+  g('hTi').textContent = m+':'+String(s2).padStart(2,'0');
+}
+
+// ── CSV logger ────────────────────────────────────────
+function logDataPoint(evt) {
+  const elapsed = parseFloat((SESS-tLeft).toFixed(2));
+  const combS   = (s.fS+s.xS)/2;
+  const sim     = combS > 2 ? Math.min(200, Math.round(comb/combS*100)) : (comb<3?100:200);
+  const range   = BOT()-TOP();
+  const altPct  = range > 0 ? Math.max(0,Math.min(100,Math.round((BOT()-bY)/range*100))) : 50;
+  sessionLog.push([elapsed, s.fS,s.xS,s.fA,s.xA, Math.round(comb), altPct,
+    comb>THRESH?1:0, sim, evt||''].join(','));
+}
+
+function buildCSV() {
+  const d   = sessionDate || new Date();
+  const acc = rTot>0 ? Math.round(rHit/rTot*100) : 0;
+  return '\uFEFF' + [
+    '# LUVA GAMIFICADA — Relatório de Sessão',
+    `# Data: ${d.toLocaleDateString('pt-BR')}`,
+    `# Hora: ${d.toLocaleTimeString('pt-BR')}`,
+    `# Modo: ${mode==='arduino'?'Arduino (sensor real)':'Demo (mouse)'}`,
+    `# Duração (s): ${SESS}`,
+    `# Pontuação Final: ${sc}`,
+    `# Aros Acertados: ${rHit} de ${rTot}`,
+    `# Acurácia (%): ${acc}`,
+    `# Melhor Combo: ${bestC}`,
+    '#',
+    '# COLUNAS:',
+    '#   tempo_s         — tempo decorrido na sessão (s)',
+    '#   fsr_saudavel    — força mão saudável (0-100)',
+    '#   flex_saudavel   — angulação mão saudável (0-100)',
+    '#   fsr_afetada     — força mão afetada (0-100)',
+    '#   flex_afetada    — angulação mão afetada (0-100)',
+    '#   combinado       — média FSR+Flex mão afetada (0-100)',
+    '#   bola_altura_pct — altura da bola em tela (0=baixo, 100=alto)',
+    '#   ativo           — 1 se paciente exercitou neste instante',
+    '#   simetria_pct    — proporção afetada/saudável×100 (100=simétrico)',
+    '#   evento          — aro_acerto | aro_erro | fim_sessao | (vazio)',
+    '#',
+    'tempo_s,fsr_saudavel,flex_saudavel,fsr_afetada,flex_afetada,combinado,bola_altura_pct,ativo,simetria_pct,evento'
+  ].join('\n') + '\n' + sessionLog.join('\n');
+}
+
+function downloadCSV() {
+  const csv  = buildCSV();
+  const d    = sessionDate || new Date();
+  const name = `luva_${d.toLocaleDateString('pt-BR').replace(/\//g,'-')}_${d.toLocaleTimeString('pt-BR').replace(/:/g,'-')}.csv`;
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href:url, download:name });
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+  g('csvNote').textContent = `✔ Salvo: ${name}`;
+}
+
+function buildPreview() {
+  const cols = ['tempo_s','fsr_s','flex_s','fsr_a','flex_a','comb','alt%','ativo','simtr%','evento'];
+  const evts = sessionLog.filter(r=>r.split(',')[9]);
+  const last = sessionLog.slice(-6);
+  const rows = [...new Set([...evts,...last])].sort((a,b)=>parseFloat(a)-parseFloat(b)).slice(0,14);
+  let h = `<table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+  for (const r of rows) {
+    const c=r.split(','), ev=c[9];
+    const cls=ev==='aro_acerto'?'ev-hit':ev==='aro_erro'?'ev-miss':'';
+    h+=`<tr>${c.map((v,i)=>i===9?`<td class="${cls}">${v||'—'}</td>`:`<td>${v}</td>`).join('')}</tr>`;
+  }
+  g('csvPreview').innerHTML = h+'</tbody></table>';
+}
+
+// ── Ring generation ───────────────────────────────────
+function spawnRings(until) {
+  while (nextRX < until) {
+    const diff=Math.min(1,bWX/10000), rad=Math.max(30,58-diff*24);
+    const yMin=TOP()+rad+4, yMax=BOT()-rad-4;
+    rings.push({ wx:nextRX, y:yMin+Math.random()*(yMax-yMin), r:rad, passed:false, hit:false, fl:0 });
+    nextRX += RING_GAP + (Math.random()*80-40); rTot++;
+  }
+}
+
+// ── Effects ───────────────────────────────────────────
+function burst(x,y,rgb,n=14) {
+  for(let i=0;i<n;i++){const a=Math.PI*2*i/n+Math.random()*.5,sp=1.8+Math.random()*3.2;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-.6,r:2.5+Math.random()*3,al:1,rgb});}
+}
+function floatTxt(x,y,t,col){floats.push({x,y,t,col,al:1,vy:-1.9});}
+
+// ── Drawing ───────────────────────────────────────────
+function drawBg(){
+  const gr=CX.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'#061206');gr.addColorStop(1,'#091a09');
+  CX.fillStyle=gr;CX.fillRect(0,0,W,H);
+  CX.strokeStyle='rgba(76,175,80,.04)';CX.lineWidth=1;
+  for(let y=100;y<H-55;y+=58){CX.beginPath();CX.moveTo(0,y);CX.lineTo(W,y);CX.stroke();}
+  CX.strokeStyle='rgba(76,175,80,.15)';CX.lineWidth=2;
+  CX.beginPath();CX.moveTo(0,H-56);CX.lineTo(W,H-56);CX.stroke();
+}
+function drawTimeBar(){
+  const p=1-tLeft/SESS;
+  CX.fillStyle='#2e7d32';CX.fillRect(0,0,W*p,3);
+  if(tLeft<15){CX.fillStyle=`rgba(239,83,80,${.4+.4*Math.sin(Date.now()/150)})`;CX.fillRect(0,0,W*p,3);}
+}
+function drawRef(){
+  if(mode!=='arduino')return;
+  const ry=tgtY((s.fS+s.xS)/2);
+  CX.save();CX.strokeStyle='rgba(66,165,245,.42)';CX.lineWidth=1.5;CX.setLineDash([7,11]);
+  CX.beginPath();CX.moveTo(0,ry);CX.lineTo(W,ry);CX.stroke();CX.setLineDash([]);
+  CX.fillStyle='rgba(66,165,245,.62)';CX.font='11px Calibri';
+  CX.fillText('Alvo — mão saudável',14,ry-7);CX.restore();
+}
+function drawBall(sx,sy){
+  for(let i=0;i<trail.length;i++){
+    const tsx=trail[i].wx-camX,f=i/trail.length;
+    CX.beginPath();CX.arc(tsx,trail[i].y,BR*(.35+.55*f),0,Math.PI*2);
+    CX.fillStyle=`rgba(66,187,66,${f*.28})`;CX.fill();
+  }
+  const gw=CX.createRadialGradient(sx,sy,0,sx,sy,BR*2.7);
+  gw.addColorStop(0,'rgba(102,187,106,.26)');gw.addColorStop(1,'rgba(0,0,0,0)');
+  CX.fillStyle=gw;CX.beginPath();CX.arc(sx,sy,BR*2.7,0,Math.PI*2);CX.fill();
+  const gb=CX.createRadialGradient(sx-BR*.3,sy-BR*.3,0,sx,sy,BR);
+  gb.addColorStop(0,'#c8f5cb');gb.addColorStop(.5,'#43a047');gb.addColorStop(1,'#1a4620');
+  CX.beginPath();CX.arc(sx,sy,BR,0,Math.PI*2);CX.fillStyle=gb;CX.fill();
+  CX.beginPath();CX.arc(sx-BR*.3,sy-BR*.32,BR*.28,0,Math.PI*2);
+  CX.fillStyle='rgba(255,255,255,.32)';CX.fill();
+}
+function drawRing(rg){
+  const sx=rg.wx-camX;if(sx<-150||sx>W+150)return;
+  const col=rg.hit?'#66bb6a':rg.passed?'rgba(239,83,80,.6)':'#26c6da';
+  const glow=rg.hit?'#66bb6a':rg.passed?'#ef5350':'#26c6da';
+  const thick=Math.max(8,rg.r*.175),rx=rg.r*.27;
+  CX.save();CX.shadowColor=glow;CX.shadowBlur=rg.fl>0?30:(rg.passed?4:12);
+  CX.beginPath();CX.ellipse(sx,rg.y,rx+thick,rg.r+thick,0,0,Math.PI*2);
+  CX.strokeStyle=col;CX.lineWidth=thick;CX.stroke();
+  CX.shadowBlur=0;
+  CX.beginPath();CX.ellipse(sx,rg.y,rx,rg.r,0,0,Math.PI*2);
+  CX.strokeStyle=rg.passed?'rgba(200,80,80,.1)':'rgba(38,198,218,.14)';
+  CX.lineWidth=2;CX.stroke();
+  CX.beginPath();CX.arc(sx,rg.y,4.5,0,Math.PI*2);CX.fillStyle=col;CX.fill();
+  CX.restore();if(rg.fl>0)rg.fl--;
+}
+function drawParts(){
+  for(const p of parts){CX.beginPath();CX.arc(p.x,p.y,p.r,0,Math.PI*2);
+    CX.fillStyle=`rgba(${p.rgb},${p.al.toFixed(2)})`;CX.fill();}
+}
+function drawFloats(){
+  CX.textAlign='center';
+  for(const f of floats){CX.globalAlpha=f.al;CX.font='bold 23px Cambria';
+    CX.fillStyle=f.col;CX.fillText(f.t,f.x,f.y);}
+  CX.globalAlpha=1;CX.textAlign='left';
+}
+
+// ── Game loop ─────────────────────────────────────────
+function loop(now){
+  requestAnimationFrame(loop);
+  drawBg();
+  if(game!=='game')return;
+  tLeft=Math.max(0,SESS-(now-t0)/1000);
+  if(tLeft<=0){endGame();return;}
+  const active=comb>THRESH;
+  if(active){bWX+=BSPD;camX=Math.max(0,bWX-W*CAM_LEAD);trail.push({wx:bWX,y:bY});if(trail.length>9)trail.shift();}
+  else{if(trail.length>0&&Math.random()<.25)trail.shift();}
+  bTY=tgtY(comb);bY+=(bTY-bY)*LERP;
+  spawnRings(bWX+W*1.5);
+  const bSX=bWX-camX;
+  for(const rg of rings){
+    if(rg.passed)continue;
+    if(Math.abs(rg.wx-bWX)<=BSPD+2){
+      rg.passed=true;
+      if(Math.abs(bY-rg.y)<=rg.r*.92){
+        rg.hit=true;rg.fl=22;rHit++;combo++;bestC=Math.max(bestC,combo);
+        const bon=Math.min(combo-1,5)*5;sc+=10+bon;
+        burst(bSX,bY,'102,187,106',16);
+        floatTxt(bSX,bY-32,`+${10+bon}${combo>1?' ×'+combo:''}`, '#66bb6a');
+        pendingEvt='aro_acerto';
+      } else {
+        rg.fl=14;combo=0;
+        burst(rg.wx-camX,rg.y,'239,83,80',7);
+        floatTxt(bSX,bY-32,'MISS','#ef5350');
+        pendingEvt='aro_erro';
+      }
+    }
+  }
+  logFrame++;
+  if(logFrame%LOG_RATE===0||pendingEvt){logDataPoint(pendingEvt);pendingEvt='';}
+  rings=rings.filter(r=>r.wx>bWX-500);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.al-=.022;}
+  parts=parts.filter(p=>p.al>.01);
+  for(const f of floats){f.y+=f.vy;f.al-=.018;}
+  floats=floats.filter(f=>f.al>.01);
+  drawRef();rings.forEach(drawRing);drawBall(bSX,bY);
+  drawParts();drawFloats();drawTimeBar();updateHUD();
+}
+requestAnimationFrame(loop);
+
+// ── Start / End ───────────────────────────────────────
+function startGame(){
+  game='game';sc=0;rTot=0;rHit=0;combo=0;bestC=0;
+  rings=[];parts=[];floats=[];trail=[];
+  bWX=0;camX=0;bY=H/2;bTY=H/2;nextRX=460;
+  t0=performance.now();tLeft=SESS;
+  sessionLog=[];logFrame=0;pendingEvt='';sessionDate=new Date();
+  g('sStart').classList.remove('on');g('sEnd').classList.remove('on');
+  g('hud').classList.add('on');
+  const b=g('mBadge');
+  b.textContent=mode==='arduino'?'✔ Arduino':'Demo';
+  b.className='badge '+(mode==='arduino'?'ba':'bd');
+  g('csvNote').textContent='';updateBars();
+}
+function endGame(){
+  game='end';logDataPoint('fim_sessao');
+  clearTimeout(watchdog);
+  g('hud').classList.remove('on');
+  g('eScore').textContent=sc;
+  g('eAcc').textContent=rTot>0?Math.round(rHit/rTot*100)+'%':'0%';
+  g('eRings').textContent=rHit;
+  g('eCombo').textContent=bestC;
+  buildPreview();g('sEnd').classList.add('on');
+}
+
+// ── Buttons ───────────────────────────────────────────
+g('bArduino').addEventListener('click', async () => {
+  hideConnPanel();
+  const btn = g('bArduino');
+  btn.textContent = '⏳ Aguardando seleção de porta...';
+  btn.disabled    = true;
+
+  const res = await connectSerial();
+
+  btn.textContent = '🔌 Conectar Arduino';
+  btn.disabled    = false;
+
+  if (res.ok) {
+    // Show serial monitor for 3s so they can confirm data is arriving
+    monitorActive = true;
+    g('serialMon').style.display = 'block';
+    setTimeout(() => { g('serialMon').style.display = 'none'; }, 6000);
+    mode = 'arduino';
+    startGame();
+  } else if (res.code === 'cancelled') {
+    // Silent — user closed port picker, stay on start screen
+  } else {
+    showConnPanel(res.code, res.detail || '');
+  }
+});
+
+g('bDemo').addEventListener('click',   () => { hideConnPanel(); mode='demo'; startGame(); });
+g('bCSV').addEventListener('click',    downloadCSV);
+g('bReplay').addEventListener('click', () => {
+  g('sEnd').classList.remove('on'); g('sStart').classList.add('on'); game='start';
+});
+</script>
+</body>
+</html>
