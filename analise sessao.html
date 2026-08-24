@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Luva Gamificada — Análise de Sessão</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:       #061206;
+  --surface:  #0d1f0d;
+  --card:     #112211;
+  --border:   rgba(76,175,80,.18);
+  --green:    #66bb6a;
+  --green-d:  #2e7d32;
+  --green-dd: #1b5e20;
+  --muted:    #4a7a4a;
+  --text:     #e8f5e9;
+  --text2:    #81c784;
+  --blue:     #42a5f5;
+  --orange:   #ffb74d;
+  --red:      #ef5350;
+  --hit:      #66bb6a;
+  --miss:     #ef5350;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:Calibri,Arial,sans-serif;min-height:100vh}
+
+/* ── Header ── */
+header{
+  background:var(--green-dd);
+  padding:16px 32px;
+  display:flex;align-items:center;gap:14px;
+  border-bottom:1px solid var(--border);
+}
+header .logo{font-size:2rem}
+header h1{font:bold 1.5rem 'Cambria',Georgia,serif;color:var(--text)}
+header .sub{font-size:.8rem;color:var(--text2);margin-top:2px}
+header .reload-btn{
+  margin-left:auto;background:none;border:1px solid var(--green);
+  color:var(--green);padding:7px 16px;border-radius:8px;
+  font:13px Calibri;cursor:pointer;transition:.15s;
+  display:none;
+}
+header .reload-btn:hover{background:rgba(102,187,106,.1)}
+
+main{max-width:1160px;margin:0 auto;padding:28px 24px}
+
+/* ── Drop zone ── */
+#dropZone{
+  border:2px dashed var(--green);border-radius:16px;
+  background:var(--card);padding:70px 32px;text-align:center;
+  cursor:pointer;transition:.2s;margin-bottom:28px;
+}
+#dropZone:hover,#dropZone.drag{background:rgba(102,187,106,.05);border-color:#a5d6a7}
+#dropZone .dz-icon{font-size:3.2rem;margin-bottom:14px}
+#dropZone .dz-title{font:bold 1.3rem 'Cambria',serif;color:var(--green);margin-bottom:6px}
+#dropZone .dz-hint{color:var(--muted);font-size:.9rem}
+#dropZone .dz-hint u{color:var(--green);cursor:pointer}
+#fileInput{display:none}
+#errMsg{color:var(--red);font-size:.9rem;margin-top:12px;display:none}
+
+/* ── Dashboard ── */
+#dashboard{display:none}
+
+/* Session info bar */
+.session-bar{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:14px 22px;margin-bottom:20px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:22px;
+}
+.si{display:flex;flex-direction:column;gap:2px}
+.si-l{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
+.si-v{font-size:.95rem;font-weight:bold;color:var(--text)}
+.mode-pill{
+  padding:4px 12px;border-radius:20px;font-size:11px;font-weight:bold;
+  background:rgba(46,125,50,.3);color:var(--green);border:1px solid var(--green-d);
+}
+.ev-pill{
+  padding:3px 10px;border-radius:20px;font-size:11px;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.ev-hit{background:rgba(102,187,106,.15);color:var(--hit)}
+.ev-miss{background:rgba(239,83,80,.15);color:var(--miss)}
+
+/* Summary paragraph */
+.summary-card{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:16px 22px;margin-bottom:20px;
+  border-left:3px solid var(--green);font-size:.92rem;color:var(--text2);
+  line-height:1.7;
+}
+.summary-card strong{color:var(--text)}
+
+/* Stat cards */
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:22px}
+.stat-card{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:16px 14px;text-align:center;border-top:2px solid var(--green-d);
+}
+.stat-card.warn{border-top-color:#ffa000}
+.stat-card.bad {border-top-color:var(--red)}
+.stat-card.ok  {border-top-color:var(--green)}
+.stat-num{font:bold 2rem 'Cambria',serif;color:var(--green);line-height:1}
+.stat-card.warn .stat-num{color:#ffb74d}
+.stat-card.bad  .stat-num{color:var(--red)}
+.stat-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-top:4px}
+.stat-sub{font-size:10px;color:var(--muted);margin-top:2px}
+
+/* Chart cards */
+.chart-card{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:18px 22px;margin-bottom:18px;
+}
+.chart-card h3{
+  font-size:.88rem;color:var(--text2);font-weight:bold;
+  text-transform:uppercase;letter-spacing:.7px;margin-bottom:14px;
+}
+.chart-wrap{position:relative}
+.chart-note{font-size:10px;color:var(--muted);margin-top:8px}
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}
+
+/* Clinical metrics */
+.clin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.clin-item{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;
+}
+.clin-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:4px}
+.clin-val{font:bold 1.6rem 'Cambria',serif;color:var(--green);line-height:1}
+.clin-int{font-size:11px;margin-top:5px}
+.c-ok  {color:var(--hit)}
+.c-warn{color:#ffb74d}
+.c-bad {color:var(--miss)}
+
+/* Ring events timeline */
+#chartRings{max-height:90px!important}
+
+@media(max-width:760px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .chart-row{grid-template-columns:1fr}
+  .clin-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:480px){
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .clin-grid{grid-template-columns:1fr}
+  header{padding:12px 16px}
+  main{padding:16px 12px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🤚</div>
+  <div>
+    <h1>Luva Gamificada — Análise de Sessão</h1>
+    <div class="sub">Relatório de Reabilitação Motora Pós-AVC</div>
+  </div>
+  <button class="reload-btn" id="reloadBtn" onclick="resetDashboard()">↩ Carregar nova sessão</button>
+</header>
+
+<main>
+
+<!-- DROP ZONE -->
+<div id="dropZone">
+  <div class="dz-icon">📂</div>
+  <div class="dz-title">Arraste o arquivo CSV aqui</div>
+  <div class="dz-hint">ou <u onclick="document.getElementById('fileInput').click()">clique para selecionar</u> — arquivo gerado pelo jogo ao final da sessão</div>
+  <div id="errMsg"></div>
+  <input type="file" id="fileInput" accept=".csv">
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+
+  <div class="session-bar" id="sessionBar"></div>
+  <div class="summary-card" id="summaryCard"></div>
+
+  <div class="stat-row" id="statRow"></div>
+
+  <!-- Main timeline -->
+  <div class="chart-card">
+    <h3>📈 Esforço Combinado ao Longo da Sessão</h3>
+    <div class="chart-wrap"><canvas id="chartMain" height="220"></canvas></div>
+    <div class="chart-note" id="mainNote">▲ verde = aro acertado · ✕ vermelho = aro errado · área cinza = paciente parado</div>
+  </div>
+
+  <!-- Two secondary charts -->
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3 id="c2title">💪 Força vs Angulação</h3>
+      <div class="chart-wrap"><canvas id="chart2" height="200"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>🔄 Índice de Simetria</h3>
+      <div class="chart-wrap"><canvas id="chart3" height="200"></canvas></div>
+      <div class="chart-note">100% = simetria perfeita · linha pontilhada verde = referência</div>
+    </div>
+  </div>
+
+  <!-- Clinical metrics -->
+  <div class="chart-card">
+    <h3>🏥 Indicadores Clínicos</h3>
+    <div class="clin-grid" id="clinGrid"></div>
+  </div>
+
+  <!-- Ring events -->
+  <div class="chart-card">
+    <h3>🎯 Timeline dos Aros</h3>
+    <div class="chart-wrap"><canvas id="chartRings"></canvas></div>
+    <div class="chart-note">Cada marcador = um aro · posição horizontal = momento da sessão</div>
+  </div>
+
+</div>
+</main>
+
+<script>
+// ═══════════════════════════════════════════════
+//  CSV PARSER
+// ═══════════════════════════════════════════════
+function parseCSV(raw) {
+  raw = raw.replace(/^\uFEFF/, '');
+  const lines = raw.split(/\r?\n/);
+  const meta = {}, rows = [];
+  let headers = null;
+
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) continue;
+    if (t.startsWith('#')) {
+      const m = t.match(/^#\s*([^:#]+?):\s*(.+)$/);
+      if (m) meta[m[1].trim()] = m[2].trim();
+      continue;
+    }
+    if (!headers) { headers = t.split(',').map(h => h.trim()); continue; }
+    const vals = t.split(',');
+    const row = {};
+    headers.forEach((h, i) => row[h] = (vals[i] || '').trim());
+    const nums = ['tempo_s','fsr_saudavel','flex_saudavel','fsr_afetada',
+                  'flex_afetada','combinado','bola_altura_pct','ativo','simetria_pct'];
+    nums.forEach(k => { row[k] = parseFloat(row[k]) || 0; });
+    rows.push(row);
+  }
+  return { meta, rows };
+}
+
+// ═══════════════════════════════════════════════
+//  METRICS
+// ═══════════════════════════════════════════════
+function metrics(rows, dur) {
+  const active  = rows.filter(r => r.ativo === 1);
+  const hits    = rows.filter(r => r.evento === 'aro_acerto');
+  const misses  = rows.filter(r => r.evento === 'aro_erro');
+  const avg = (a, k) => a.length ? a.reduce((s,r)=>s+r[k],0)/a.length : 0;
+
+  // Active time: sum real intervals
+  let tempoAtivo = 0;
+  for (let i = 1; i < rows.length; i++)
+    if (rows[i-1].ativo === 1) tempoAtivo += rows[i].tempo_s - rows[i-1].tempo_s;
+
+  const pctAtivo  = Math.round(tempoAtivo / dur * 100);
+  const combMed   = Math.round(avg(active, 'combinado'));
+  const combPeak  = Math.round(Math.max(...rows.map(r => r.combinado), 0));
+
+  // Symmetry only when actually exercising
+  const validSim = active.filter(r => r.combinado > 10);
+  const simMed   = Math.round(avg(validSim, 'simetria_pct'));
+
+  // Fatigue: compare first vs second half by actual time
+  const mid   = dur / 2;
+  const fst   = active.filter(r => r.tempo_s < mid);
+  const snd   = active.filter(r => r.tempo_s >= mid);
+  const fadiga = fst.length > 5 && avg(fst,'combinado') > 5
+    ? Math.round(avg(snd,'combinado') / avg(fst,'combinado') * 100) : null;
+
+  // Pause count
+  let pausas = 0;
+  for (let i = 1; i < rows.length; i++)
+    if (rows[i-1].ativo === 1 && rows[i].ativo === 0) pausas++;
+  const pauseTime = rows.filter(r=>r.ativo===0).length * 0.1;
+  const durPausa  = pausas > 0 ? (pauseTime / pausas).toFixed(1) : '0';
+
+  return { tempoAtivo: tempoAtivo.toFixed(0), pctAtivo, combMed, combPeak,
+           simMed, fadiga, pausas, durPausa, hits, misses };
+}
+
+// ═══════════════════════════════════════════════
+//  CHART INSTANCES
+// ═══════════════════════════════════════════════
+const CHS = {};
+function killCharts() { Object.values(CHS).forEach(c=>c&&c.destroy()); }
+
+const GRID_COLOR  = 'rgba(76,175,80,.08)';
+const TICK_COLOR  = '#4a7a4a';
+const baseScale = (label, max=105) => ({
+  x: { grid:{color:GRID_COLOR}, ticks:{color:TICK_COLOR,font:{size:10},maxTicksLimit:14},
+       title:{display:!!label,text:label,color:TICK_COLOR,font:{size:10}} },
+  y: { min:0, max, grid:{color:GRID_COLOR}, ticks:{color:TICK_COLOR,font:{size:10}},
+       title:{display:true,text:'%',color:TICK_COLOR,font:{size:10}} }
+});
+const baseLegend = {position:'top',labels:{boxWidth:11,font:{size:10},color:'#81c784'}};
+
+// ═══════════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════════
+function render({meta, rows}) {
+  const dur    = parseFloat(meta['Duração (s)']) || 90;
+  const score  = meta['Pontuação Final']  || '—';
+  const acc    = meta['Acurácia (%)']     || '—';
+  const aros   = meta['Aros Acertados']   || '—';
+  const combo  = meta['Melhor Combo']     || '—';
+  const modo   = meta['Modo']             || '—';
+  const isDemo = modo.toLowerCase().includes('demo');
+  const M      = metrics(rows, dur);
+  const times  = rows.map(r => r.tempo_s);
+
+  // ── Session bar ──────────────────────────────
+  g('sessionBar').innerHTML = `
+    <div class="si"><span class="si-l">Data</span><span class="si-v">${meta['Data']||'—'}</span></div>
+    <div class="si"><span class="si-l">Hora</span><span class="si-v">${meta['Hora']||'—'}</span></div>
+    <div class="si"><span class="si-l">Duração</span><span class="si-v">${dur}s</span></div>
+    <div class="si"><span class="si-l">Modo</span><span class="mode-pill">${modo}</span></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <span class="ev-pill ev-hit">▲ ${M.hits.length} acertos</span>
+      <span class="ev-pill ev-miss">✕ ${M.misses.length} erros</span>
+    </div>`;
+
+  // ── Summary paragraph ────────────────────────
+  const fatigueStr = M.fadiga === null ? '' :
+    M.fadiga >= 95  ? ' O esforço foi <strong>consistente</strong> ao longo da sessão.' :
+    M.fadiga >= 80  ? ' Houve uma <strong>leve queda</strong> de rendimento na segunda metade.' :
+                      ' <strong>Possível fadiga detectada</strong>: rendimento menor na segunda metade.';
+  const engStr = M.pctAtivo >= 70 ? 'alto engajamento' : M.pctAtivo >= 50 ? 'engajamento moderado' : 'baixo engajamento';
+  g('summaryCard').innerHTML =
+    `Sessão de <strong>${dur}s</strong> em modo <strong>${modo}</strong>. ` +
+    `O paciente exercitou durante <strong>${M.pctAtivo}%</strong> do tempo (${M.tempoAtivo}s) — ${engStr}. ` +
+    `Esforço médio de <strong>${M.combMed}/100</strong>, com pico de <strong>${M.combPeak}/100</strong>. ` +
+    `Foram apresentados <strong>${M.hits.length + M.misses.length} aros</strong>, com acurácia de <strong>${acc}%</strong>.` +
+    fatigueStr;
+
+  // ── Stat cards ───────────────────────────────
+  const accN = parseInt(acc)||0;
+  const accC = accN>=60?'ok':accN>=35?'warn':'bad';
+  const actC = M.pctAtivo>=70?'ok':M.pctAtivo>=50?'warn':'bad';
+  const medC = M.combMed>=50?'ok':M.combMed>=30?'warn':'bad';
+  g('statRow').innerHTML = `
+    <div class="stat-card ok"><div class="stat-num">${score}</div><div class="stat-lbl">Pontuação</div></div>
+    <div class="stat-card ${accC}"><div class="stat-num">${acc}%</div><div class="stat-lbl">Acurácia</div></div>
+    <div class="stat-card"><div class="stat-num">${aros}</div><div class="stat-lbl">Aros Acertados</div></div>
+    <div class="stat-card ok"><div class="stat-num">${combo}</div><div class="stat-lbl">Melhor Combo</div></div>
+    <div class="stat-card ${actC}"><div class="stat-num">${M.pctAtivo}%</div><div class="stat-lbl">Tempo Ativo</div><div class="stat-sub">${M.tempoAtivo}s de ${dur}s</div></div>
+    <div class="stat-card ${medC}"><div class="stat-num">${M.combMed}</div><div class="stat-lbl">Esforço Médio</div><div class="stat-sub">pico ${M.combPeak}/100</div></div>`;
+
+  killCharts();
+
+  // ── Chart 1: Main timeline ───────────────────
+  CHS.main = new Chart(g('chartMain'),{
+    type:'line',
+    data:{
+      labels: times,
+      datasets:[
+        { label:'Parado', data:rows.map(r=>r.ativo===0?r.combinado:null),
+          borderColor:'rgba(100,120,100,.4)',backgroundColor:'rgba(100,120,100,.07)',
+          borderWidth:1,pointRadius:0,tension:.2,spanGaps:false,fill:true },
+        { label:'Ativo', data:rows.map(r=>r.ativo===1?r.combinado:null),
+          borderColor:'#43a047',backgroundColor:'rgba(67,160,71,.12)',
+          borderWidth:2,pointRadius:0,tension:.2,spanGaps:false,fill:true },
+        { label:'Aro acertado',
+          data:M.hits.map(r=>({x:r.tempo_s,y:r.combinado})), type:'scatter',
+          backgroundColor:'#66bb6a',borderColor:'#1b5e20',
+          pointStyle:'triangle',pointRadius:8,borderWidth:1 },
+        { label:'Aro errado',
+          data:M.misses.map(r=>({x:r.tempo_s,y:r.combinado})), type:'scatter',
+          backgroundColor:'#ef5350',borderColor:'#b71c1c',
+          pointStyle:'crossRot',pointRadius:7,borderWidth:2 }
+      ]
+    },
+    options:{
+      responsive:true, animation:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:baseLegend,
+        tooltip:{callbacks:{label:ctx=>{
+          if(ctx.dataset.label==='Aro acertado') return `▲ Acertado · esforço ${ctx.parsed.y}`;
+          if(ctx.dataset.label==='Aro errado')   return `✕ Errado · esforço ${ctx.parsed.y}`;
+          return `${ctx.dataset.label}: ${ctx.parsed.y}`;
+        }}}
+      },
+      scales: baseScale('Tempo (s)')
+    }
+  });
+
+  // ── Chart 2: force vs angle or ball vs combined ──
+  const c2label = isDemo ? '🖱 Altura da Bola vs Esforço (Demo)' : '💪 Força vs Angulação — Mão Afetada';
+  g('c2title').textContent = c2label;
+  const c2data = isDemo
+    ? [
+        { label:'Esforço combinado', data:rows.map(r=>r.combinado),
+          borderColor:'#66bb6a',backgroundColor:'rgba(102,187,106,.1)',
+          borderWidth:1.5,pointRadius:0,tension:.2,fill:true },
+        { label:'Altura da bola (%)', data:rows.map(r=>r.bola_altura_pct),
+          borderColor:'#42a5f5',backgroundColor:'transparent',
+          borderWidth:1.5,pointRadius:0,tension:.2,borderDash:[5,4] }
+      ]
+    : [
+        { label:'FSR afetada (força)', data:rows.map(r=>r.fsr_afetada),
+          borderColor:'#42a5f5',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:.2 },
+        { label:'Flex afetada (ângulo)', data:rows.map(r=>r.flex_afetada),
+          borderColor:'#ffb74d',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:.2 },
+        { label:'FSR saudável (ref)', data:rows.map(r=>r.fsr_saudavel),
+          borderColor:'rgba(66,165,245,.4)',backgroundColor:'transparent',borderWidth:1,pointRadius:0,tension:.2,borderDash:[4,5] },
+        { label:'Flex saudável (ref)', data:rows.map(r=>r.flex_saudavel),
+          borderColor:'rgba(255,183,77,.4)',backgroundColor:'transparent',borderWidth:1,pointRadius:0,tension:.2,borderDash:[4,5] }
+      ];
+
+  CHS.c2 = new Chart(g('chart2'),{
+    type:'line', data:{labels:times,datasets:c2data},
+    options:{ responsive:true,animation:false,
+      plugins:{legend:baseLegend},
+      scales:baseScale('Tempo (s)') }
+  });
+
+  // ── Chart 3: Symmetry ────────────────────────
+  CHS.c3 = new Chart(g('chart3'),{
+    type:'line',
+    data:{
+      labels:times,
+      datasets:[
+        { label:'Simetria (%)',
+          data:rows.map(r=>r.simetria_pct>0&&r.simetria_pct<210?r.simetria_pct:null),
+          borderColor:'#ba68c8',backgroundColor:'rgba(186,104,200,.08)',
+          borderWidth:1.5,pointRadius:0,tension:.2,fill:true,spanGaps:true },
+        { label:'Referência (100%)',
+          data:times.map(()=>100),
+          borderColor:'#43a047',borderWidth:1.5,pointRadius:0,borderDash:[6,5] }
+      ]
+    },
+    options:{ responsive:true,animation:false,
+      plugins:{legend:baseLegend},
+      scales:baseScale('Tempo (s)',210) }
+  });
+
+  // ── Chart 4: Ring timeline ───────────────────
+  CHS.rings = new Chart(g('chartRings'),{
+    type:'scatter',
+    data:{
+      datasets:[
+        { label:'Acertado', data:M.hits.map(r=>({x:r.tempo_s,y:0.5})),
+          backgroundColor:'#66bb6a',borderColor:'#1b5e20',
+          pointStyle:'triangle',pointRadius:9,borderWidth:1 },
+        { label:'Errado', data:M.misses.map(r=>({x:r.tempo_s,y:0.5})),
+          backgroundColor:'#ef5350',borderColor:'#b71c1c',
+          pointStyle:'crossRot',pointRadius:8,borderWidth:2 }
+      ]
+    },
+    options:{
+      responsive:true,animation:false,
+      plugins:{
+        legend:baseLegend,
+        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label} @ ${ctx.parsed.x.toFixed(1)}s`}}
+      },
+      scales:{
+        x:{min:0,max:dur,grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},maxTicksLimit:14},
+           title:{display:true,text:'Tempo (s)',color:TICK_COLOR,font:{size:10}}},
+        y:{display:false,min:0,max:1}
+      }
+    }
+  });
+
+  // ── Clinical metrics ─────────────────────────
+  const fTag = M.fadiga===null    ? {v:'—',   c:'',      t:'Sem dados suficientes'}
+    : M.fadiga>=95  ? {v:M.fadiga+'%', c:'c-ok',  t:'Consistente, sem sinais de fadiga'}
+    : M.fadiga>=80  ? {v:M.fadiga+'%', c:'c-warn', t:'Leve queda de rendimento na 2ª metade'}
+    :                 {v:M.fadiga+'%', c:'c-bad',  t:'Possível fadiga — 2ª metade mais fraca'};
+  const sTag = M.simMed>=90  ? {c:'c-ok',  t:'Ótima simetria entre as mãos'}
+    : M.simMed>=70  ? {c:'c-warn', t:'Simetria moderada — continuar treinando'}
+    :                 {c:'c-bad',  t:'Assimetria relevante — avaliar com fisioterapeuta'};
+  const aTag = M.pctAtivo>=70 ? {c:'c-ok',  t:'Excelente engajamento durante a sessão'}
+    : M.pctAtivo>=50 ? {c:'c-warn', t:'Engajamento moderado — aumentar frequência'}
+    :                  {c:'c-bad',  t:'Baixo engajamento — revisar dificuldade'};
+  const totRings = M.hits.length + M.misses.length;
+  const hitRate  = totRings>0 ? Math.round(M.hits.length/totRings*100) : 0;
+
+  g('clinGrid').innerHTML = `
+    <div class="clin-item">
+      <div class="clin-lbl">Tempo ativo</div>
+      <div class="clin-val">${M.tempoAtivo}s</div>
+      <div class="clin-int ${aTag.c}">${M.pctAtivo}% da sessão · ${aTag.t}</div>
+    </div>
+    <div class="clin-item">
+      <div class="clin-lbl">Esforço médio / pico</div>
+      <div class="clin-val">${M.combMed}<span style="font-size:1rem;color:var(--muted)"> / ${M.combPeak}</span></div>
+      <div class="clin-int" style="color:var(--muted)">valores de 0 a 100</div>
+    </div>
+    <div class="clin-item">
+      <div class="clin-lbl">Simetria média</div>
+      <div class="clin-val">${M.simMed}%</div>
+      <div class="clin-int ${sTag.c}">${sTag.t}</div>
+    </div>
+    <div class="clin-item">
+      <div class="clin-lbl">Índice de fadiga</div>
+      <div class="clin-val">${fTag.v}</div>
+      <div class="clin-int ${fTag.c}">${fTag.t}</div>
+    </div>
+    <div class="clin-item">
+      <div class="clin-lbl">Pausas na sessão</div>
+      <div class="clin-val">${M.pausas}</div>
+      <div class="clin-int" style="color:var(--muted)">média de ${M.durPausa}s por pausa</div>
+    </div>
+    <div class="clin-item">
+      <div class="clin-lbl">Taxa de acerto nos aros</div>
+      <div class="clin-val">${M.hits.length}<span style="font-size:1rem;color:var(--muted)"> / ${totRings}</span></div>
+      <div class="clin-int ${hitRate>=60?'c-ok':hitRate>=35?'c-warn':'c-bad'}">${hitRate}% dos aros acertados</div>
+    </div>`;
+
+  g('dashboard').style.display = 'block';
+  g('dropZone').style.display  = 'none';
+  g('reloadBtn').style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════
+const g = id => document.getElementById(id);
+
+function showErr(msg) {
+  const e = g('errMsg');
+  e.textContent = msg;
+  e.style.display = 'block';
+}
+
+function resetDashboard() {
+  killCharts();
+  g('dashboard').style.display = 'none';
+  g('dropZone').style.display  = 'block';
+  g('reloadBtn').style.display = 'none';
+  g('errMsg').style.display    = 'none';
+  g('fileInput').value         = '';
+}
+
+function handleFile(file) {
+  g('errMsg').style.display = 'none';
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    showErr('⚠ Selecione um arquivo .csv gerado pelo jogo Luva Gamificada.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = parseCSV(e.target.result);
+      if (!parsed.rows.length) throw new Error('Arquivo sem dados de sessão.');
+      render(parsed);
+    } catch(err) {
+      showErr('❌ Erro ao processar o arquivo: ' + err.message);
+    }
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ── Drag & drop ──────────────────────────────
+const dz = g('dropZone');
+dz.addEventListener('dragover',  e=>{e.preventDefault();dz.classList.add('drag')});
+dz.addEventListener('dragleave', ()=>dz.classList.remove('drag'));
+dz.addEventListener('drop', e=>{
+  e.preventDefault(); dz.classList.remove('drag');
+  handleFile(e.dataTransfer.files[0]);
+});
+dz.addEventListener('click', e=>{
+  if(e.target.tagName!=='U') g('fileInput').click();
+});
+g('fileInput').addEventListener('change', e=>handleFile(e.target.files[0]));
+</script>
+</body>
+</html>
